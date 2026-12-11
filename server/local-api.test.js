@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import express from 'express'
-import { createApi } from './api.js'
-import { recordingFile } from './recordings.js'
 
 let server
 let port
+let dataDir
+let recordingFile
 
 before(async () => {
   delete process.env.MAESTRO_MODE
+  // A data folder that does not exist yet: the local API must create Recordings/ and Charts/.
+  dataDir = join(await mkdtemp(join(tmpdir(), 'maestro-data-')), 'new-share')
+  process.env.MAESTRO_DATA_DIR = dataDir
+  const { createApi } = await import('./api.js')
+  ;({ recordingFile } = await import('./recordings.js'))
   const app = express()
   app.use(createApi())
   server = app.listen(0, '127.0.0.1')
@@ -20,7 +25,10 @@ before(async () => {
   port = server.address().port
 })
 
-after(() => server.close())
+after(async () => {
+  server.close()
+  await rm(join(dataDir, '..'), { recursive: true, force: true })
+})
 
 function get(path, host) {
   return new Promise((resolve, reject) => {
@@ -62,4 +70,10 @@ test('recording paths stay inside the Recordings folder', async () => {
     await rm(root, { recursive: true, force: true })
     await rm(outside, { recursive: true, force: true })
   }
+})
+
+test('the local API creates a missing data folder', async () => {
+  assert.ok((await stat(join(dataDir, 'Recordings'))).isDirectory())
+  assert.ok((await stat(join(dataDir, 'Charts'))).isDirectory())
+  assert.equal(await get('/api/workspace', `127.0.0.1:${port}`), 200)
 })

@@ -14,7 +14,7 @@ import { editDraft, readExistingDrafts } from './drafts.js'
 import { estimateKey } from './key.js'
 import { listRecordings, recordingFile } from './recordings.js'
 
-import { recordingsDir } from './workspace.js'
+import { ensureWorkspace, recordingsDir } from './workspace.js'
 
 const run = promisify(execFile)
 const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i
@@ -48,8 +48,13 @@ async function detectChords(input, workdir, signal, { includeKey, includeBeats }
       maxBuffer: 8 * 1024 * 1024,
       signal,
     }))
-  } catch {
-    throw new Error('Chordino could not finish. Check that the Vamp host and Chordino plugin are installed.')
+  } catch (error) {
+    if (signal.aborted) throw error
+    const missing = new Error(error.code === 'ENOENT'
+      ? 'The Vamp host is not installed. Follow "Chord detection" in the Maestro README, or set MAESTRO_VAMP_HOST.'
+      : 'Chordino could not finish. Check that the Chordino plugin is installed (see the Maestro README).')
+    missing.status = 503
+    throw missing
   }
 
   const events = Array.from(stdout.matchAll(/^\s*(\d+(?:\.\d+)?):[ \t]+(\S[^\r\n]*)$/gm), ([, seconds, label], index) => ({
@@ -122,6 +127,10 @@ async function saveRecording(stem, wave) {
   }
 }
 
+export function apiNotFound(_req, res) {
+  res.status(404).json({ error: 'Not found.' })
+}
+
 export function createApi() {
   const router = express.Router()
   const hosted = process.env.MAESTRO_MODE === 'hosted'
@@ -154,6 +163,7 @@ export function createApi() {
     next()
   }
   if (hosted) return router
+  ensureWorkspace()
   let busy = false
   const readAudio = express.raw({ type: 'application/octet-stream', limit: '100mb' })
   const processAudio = handler => async (req, res) => {
@@ -192,7 +202,7 @@ export function createApi() {
       res.json(await listRecordings(recordingsDir))
     } catch (error) {
       console.error(error)
-      res.status(500).json({ error: 'Could not read the Flamenco Recordings folder.' })
+      res.status(500).json({ error: 'Could not read the Recordings folder.' })
     }
   })
   router.get('/api/recordings/charts', allowLocal, async (req, res) => {
