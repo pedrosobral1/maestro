@@ -15,8 +15,8 @@ export function draftLocation(lane, id, title, root = chartsDir) {
   return { directory, path: join(directory, filename), displayPath: `Charts/${lane}/${filename}` }
 }
 
-export function readExistingDrafts(id, filename, demo = false) {
-  const title = demo ? 'Tangos general' : filename.replace(/\.[a-z\d]+$/i, '')
+export function readExistingDrafts(id, filename) {
+  const title = filename.replace(/\.[a-z\d]+$/i, '')
   return Object.fromEntries(['Recording', 'Analysis'].flatMap(lane => {
     const { path } = draftLocation(lane, id, title)
     try {

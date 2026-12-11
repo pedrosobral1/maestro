@@ -18,7 +18,6 @@ import { recordingsDir } from './workspace.js'
 
 const run = promisify(execFile)
 const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i
-const demoFile = join(recordingsDir, 'Tangos_general_1st.m4a')
 const host = process.env.MAESTRO_VAMP_HOST || '/opt/homebrew/opt/vamp-plugin-sdk/bin/vamp-simple-host'
 const python = fileURLToPath(new URL('../.venv/bin/python', import.meta.url))
 const guitarScript = fileURLToPath(new URL('./isolate-guitar.py', import.meta.url))
@@ -156,11 +155,9 @@ export function createApi() {
   }
   if (hosted) return router
   let busy = false
-  let demoAnalysis
   const readAudio = express.raw({ type: 'application/octet-stream', limit: '100mb' })
   const processAudio = handler => async (req, res) => {
-    const isDemo = req.query.demo === '1'
-    if (!isDemo && !req.body?.length) return res.status(400).json({ error: 'Choose an audio file first.' })
+    if (!req.body?.length) return res.status(400).json({ error: 'Choose an audio file first.' })
     if (busy) return res.status(429).json({ error: 'Audio processing is already running. Try again in a moment.' })
 
     busy = true
@@ -169,10 +166,10 @@ export function createApi() {
     let workdir
     try {
       workdir = await mkdtemp(join(tmpdir(), 'maestro-'))
-      const input = isDemo ? demoFile : join(workdir, 'recording')
-      if (!isDemo) await writeFile(input, req.body)
+      const input = join(workdir, 'recording')
+      await writeFile(input, req.body)
       controller.signal.throwIfAborted()
-      await handler(input, workdir, controller.signal, res, req, isDemo)
+      await handler(input, workdir, controller.signal, res, req)
     } catch (error) {
       if (!controller.signal.aborted && !res.headersSent) res.status(error.status || 500).json({ error: error.message })
     } finally {
@@ -183,14 +180,10 @@ export function createApi() {
       }
     }
   }
-  router.get('/api/demo/audio', (_req, res) => res.sendFile(demoFile))
-  router.post('/api/analyze', allowLocal, readAudio, processAudio(async (input, workdir, signal, res, req, isDemo) => {
+  router.post('/api/analyze', allowLocal, readAudio, processAudio(async (input, workdir, signal, res, req) => {
     const includeKey = req.query.key === '1'
     const includeBeats = req.query.beats === '1'
-    const cached = isDemo && !includeKey && !includeBeats
-    const result = cached && demoAnalysis ? demoAnalysis : await detectChords(input, workdir, signal, { includeKey, includeBeats })
-    if (cached) demoAnalysis = result
-    res.json(result)
+    res.json(await detectChords(input, workdir, signal, { includeKey, includeBeats }))
   }))
   router.post('/api/isolate-guitar', allowLocal, readAudio, processAudio(isolateGuitar))
   router.post('/api/drafts', allowLocal, express.json({ limit: '2mb' }), editDraft)
@@ -208,13 +201,7 @@ export function createApi() {
     const info = await stat(file.path)
     const id = JSON.stringify([file.name, info.size, file.modified])
     if (id !== req.query.id) return res.status(409).json({ error: 'The recording changed. Refresh the list and try again.' })
-    const charts = readExistingDrafts(id, file.name)
-    const demo = req.query.path === 'Tangos_general_1st.m4a'
-    if (demo && charts.Analysis === undefined) {
-      const fallback = readExistingDrafts('tangos-first', file.name, true)
-      if (fallback.Analysis !== undefined) charts.Analysis = fallback.Analysis
-    }
-    res.json({ charts, demo })
+    res.json({ charts: readExistingDrafts(id, file.name) })
   })
   router.get('/api/recordings/audio', allowLocal, async (req, res, next) => {
     const file = await recordingFile(recordingsDir, req.query.path)

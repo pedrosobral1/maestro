@@ -425,3 +425,4 @@ td { border-bottom: 1px solid #eeefe9; }
   .library-player { flex-wrap: wrap; padding-left: 10px; }
   .library-player audio { flex-basis: 100%; }
 }
+.empty-take { padding: 22px; margin: 0; }

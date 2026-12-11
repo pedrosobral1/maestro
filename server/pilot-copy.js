@@ -20,9 +20,7 @@ async function copyPilot(destination, relativePath) {
   const sourceId = JSON.stringify([source.name, info.size, Math.trunc(info.mtimeMs)])
   const sourceHash = await hash(source.path)
   const charts = readExistingDrafts(sourceId, source.name)
-  const demo = relativePath === 'Tangos_general_1st.m4a'
-  const demoCharts = demo ? readExistingDrafts('tangos-first', source.name, true) : {}
-  if (!Object.keys(charts).length && !Object.keys(demoCharts).length) {
+  if (!Object.keys(charts).length) {
     throw new Error('Choose a recording with a saved Maestro chart so the pilot can verify the match.')
   }
 
@@ -39,14 +37,12 @@ async function copyPilot(destination, relativePath) {
     const targetId = JSON.stringify([source.name, copied.size, Math.trunc(copied.mtimeMs)])
     const targetCharts = join(root, 'Charts')
     let count = 0
-    for (const [set, chartId, chartTitle] of [[charts, targetId, title], [demoCharts, 'tangos-first', 'Tangos general']]) {
-      for (const [lane, text] of Object.entries(set)) {
-        const { directory, path } = draftLocation(lane, chartId, chartTitle, targetCharts)
-        await mkdir(directory, { recursive: true, mode: 0o700 })
-        await writeFile(path, text, { flag: 'wx', mode: 0o600 })
-        if (await readFile(path, 'utf8') !== text) throw new Error('A copied chart failed verification.')
-        count++
-      }
+    for (const [lane, text] of Object.entries(charts)) {
+      const { directory, path } = draftLocation(lane, targetId, title, targetCharts)
+      await mkdir(directory, { recursive: true, mode: 0o700 })
+      await writeFile(path, text, { flag: 'wx', mode: 0o600 })
+      if (await readFile(path, 'utf8') !== text) throw new Error('A copied chart failed verification.')
+      count++
     }
     process.stdout.write(`Verified one recording and ${count} chart(s) in ${root}\n`)
   } catch (error) {

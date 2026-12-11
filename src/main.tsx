@@ -23,22 +23,14 @@ import { AccountWorkspace } from './HostedApp'
 import { decodeMonoWave, waveAppearance } from './wave'
 import './style.css'
 
-type Track = { id: string; name: string; file?: File }
+type Track = { id: string; name: string; file: File }
 type TrackView = 'original' | 'isolated' | 'guitar'
 type TonalCenter = { note: string; mode: string }
 type HarmonyKey = TonalCenter & { alternative: TonalCenter | null }
-const demo: Track = { id: 'tangos-first', name: 'Tangos general' }
 const hostedLibraryUrl = import.meta.env.VITE_MAESTRO_LIBRARY_URL as string | undefined
 const accept = 'audio/*,.wav,.mp3,.m4a,.aiff,.flac,.ogg'
 const fretOptions = Array.from({ length: 24 }, (_, index) => index + 1)
 const emptyEvents: ChordEvent[] = []
-// Pedro supplied the shapes. The positions are the corresponding Chordino timestamps.
-const tangosPassage = new Map([
-  [25.088, 'B'], [29.525333334, 'C'], [30.336, 'B'],
-  [35.072, 'C'], [35.669333334, 'D'], [36.608, 'C'], [37.290666667, 'B'],
-])
-const tangosPassingNotes = new Set([27.093333334, 28.970666667])
-const tangosFalseta = { start: 42.24, end: 55.8, label: 'B' }
 const sections = [
   { id: 'recording', name: 'Recording', icon: Mic },
   { id: 'analysis', name: 'Analysis', icon: ScanLine },
@@ -60,7 +52,6 @@ function trackFromFile(file: File): Track {
 
 async function processTrack(action: 'analyze' | 'isolate-guitar', target: Track, signal: AbortSignal, includeKey = false, includeBeats = false) {
   const query = new URLSearchParams()
-  if (!target.file) query.set('demo', '1')
   if (includeKey) query.set('key', '1')
   if (includeBeats) query.set('beats', '1')
   const send = (body?: Blob) => fetch('/api/' + action + (query.size ? '?' + query.toString() : ''), {
@@ -71,17 +62,9 @@ async function processTrack(action: 'analyze' | 'isolate-guitar', target: Track,
   })
   let response = await send(target.file)
   if (action === 'analyze' && response.status === 422) {
-    let source: Blob | undefined = target.file
-    if (!source) {
-      const demoAudio = await fetch('/api/demo/audio', { signal })
-      if (demoAudio.ok) source = await demoAudio.blob()
-    }
-    const wave = source && await decodeMonoWave(source).catch(() => null)
+    const wave = await decodeMonoWave(target.file).catch(() => null)
     signal.throwIfAborted()
-    if (wave) {
-      query.delete('demo')
-      response = await send(wave)
-    }
+    if (wave) response = await send(wave)
   }
   if (!response.ok) {
     const data = await response.json().catch(() => null)
@@ -96,8 +79,8 @@ function arrangementKey(recording: Track, lane: 'Recording' | 'Analysis') {
 
 function initialArrangement(recording: Track, lane: 'Recording' | 'Analysis'): Arrangement {
   const fallback = {
-    capo: recording.file ? null : 2, edits: {}, chart: '',
-    rhythm: { bpm: null, beats: recording.file ? null : 4, beatOne: null },
+    capo: null, edits: {}, chart: '',
+    rhythm: { bpm: null, beats: null, beatOne: null },
     playbackRange: { start: 0, end: null },
   }
   try {
@@ -113,7 +96,7 @@ function App() {
   const [accountSession, setAccountSession] = useState<{ authenticated: boolean; deviceNamespace?: string }>()
   const [accountError, setAccountError] = useState('')
   const [recordingTake, setRecordingTake] = useState<Track>()
-  const [analysisTake, setAnalysisTake] = useState(demo)
+  const [analysisTake, setAnalysisTake] = useState<Track>()
   const [recordingOpen, setRecordingOpen] = useState(false)
   const [sectionId, styleId] = useSyncExternalStore(subscribeToLocation, currentLocation).split('/')
   const [localVisited, setLocalVisited] = useState(sectionId !== 'library')
@@ -227,8 +210,10 @@ function App() {
               </div>}
           </div>
           <div hidden={section !== 'analysis'}>
-            <Studio key={analysisTake.id} recording={analysisTake} lane="Analysis" paused={librarySelected || section !== 'analysis'}
-              showAnalysis={!librarySelected && section === 'analysis'} />
+            {analysisTake
+              ? <Studio key={analysisTake.id} recording={analysisTake} lane="Analysis" paused={librarySelected || section !== 'analysis'}
+                showAnalysis={!librarySelected && section === 'analysis'} />
+              : <p className="card empty-take">Open a WAV, M4A or MP3 to find its chords.</p>}
           </div>
           </div>
           {isRecording && <RecordingLibrary selectedId={recordingTake?.id} open={(file, hasHarmony) => {
@@ -358,7 +343,7 @@ function Studio({ recording, lane, paused, showAnalysis = false, showHarmony = f
     setPlaying(false)
     setAudioError('')
     let cancelled = false
-    const url = track.file ? URL.createObjectURL(track.file) : '/api/demo/audio'
+    const url = URL.createObjectURL(track.file)
     wave.on('ready', seconds => {
       setDuration(seconds)
       if (position.current) wave.setTime(Math.min(position.current, seconds))
@@ -399,7 +384,7 @@ function Studio({ recording, lane, paused, showAnalysis = false, showHarmony = f
       cancelled = true
       wave.destroy()
       player.current = null
-      if (track.file) URL.revokeObjectURL(url)
+      URL.revokeObjectURL(url)
     }
   }, [track])
 
@@ -471,25 +456,15 @@ function Studio({ recording, lane, paused, showAnalysis = false, showHarmony = f
   const grid = measure !== null && beatOne !== null && beatOne >= 0 && beatOne < duration ? { measure, beatOne } : null
   const currentMeasure = grid && time >= grid.beatOne ? Math.floor((time - grid.beatOne) / grid.measure) : null
   const eventKey = (event: ChordEvent) => JSON.stringify([track.id, event.time, event.label])
-  const supplied = (event: ChordEvent) => track.id === demo.id ? tangosPassage.get(event.time) : undefined
-  const falsetaStart = track.id === demo.id ? rawEvents.find(event => event.time >= tangosFalseta.start) : undefined
-  const isFalsetaStart = (event: ChordEvent) => event === falsetaStart && event.time < tangosFalseta.end
-  const labelFor = (event: ChordEvent) => arrangement.edits[eventKey(event)] ?? supplied(event)
-    ?? (isFalsetaStart(event) ? tangosFalseta.label : basicChord(event.label))
+  const labelFor = (event: ChordEvent) => arrangement.edits[eventKey(event)] ?? basicChord(event.label)
   const draft = useMemo(() => {
     const keep = new Set<string>()
     const labeled = rawEvents.map(event => {
       const label = labelFor(event)
-      if (arrangement.edits[eventKey(event)] !== undefined || supplied(event) !== undefined || isFalsetaStart(event)) keep.add(event.id)
+      if (arrangement.edits[eventKey(event)] !== undefined) keep.add(event.id)
       return { ...event, label }
     })
     const hidden = chordDraft(labeled, keep)
-    if (track.id === demo.id) {
-      for (const event of rawEvents) {
-        const inFalseta = event.time > tangosFalseta.start && event.time < tangosFalseta.end
-        if ((tangosPassingNotes.has(event.time) || inFalseta) && !keep.has(event.id)) hidden.add(event.id)
-      }
-    }
     let previousLabel: string | undefined
     for (const event of labeled) {
       if (hidden.has(event.id)) continue
@@ -671,12 +646,7 @@ function Studio({ recording, lane, paused, showAnalysis = false, showHarmony = f
     setTransferStatus('')
     try {
       if (file && file.size > arrangementLimit) throw new Error('Choose a Maestro arrangement under 1 MB.')
-      const audio = recording.file ?? (await fetch('/api/demo/audio').then(response => {
-        if (!response.ok) throw new Error('The original audio is unavailable.')
-        return response.blob()
-      }))
-      if (!audio) throw new Error('The original audio is unavailable.')
-      const sha256 = await audioFingerprint(audio)
+      const sha256 = await audioFingerprint(recording.file)
       if (operation === 'export') {
         const document = arrangementDocument(lane, { id: recording.id, name: recording.name, sha256 },
           { ...arrangement, capo: lane === 'Recording' ? recordingCapo : capo }, draftFile.text)
@@ -877,8 +847,6 @@ function Studio({ recording, lane, paused, showAnalysis = false, showHarmony = f
                   {showRaw
                     ? draft.has(event.id) && <span className="review">Grouped in draft</span>
                     : manual ? <span className="edited">{corrected ? 'Edited' : 'Confirmed'}</span>
-                    : supplied(event) ? <span className="edited" title="Pedro’s chord. Estimated change time.">Timing draft</span>
-                    : isFalsetaStart(event) ? <span className="edited" title="Suggested backing chord. Passage boundaries are estimates.">Falseta / cierre</span>
                     : short && label !== 'N' && <span className="review" title="Brief estimate. Check the accompaniment before treating it as a chord change.">Review</span>}
                 </td>
               </tr>

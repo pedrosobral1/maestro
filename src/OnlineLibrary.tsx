@@ -152,7 +152,7 @@ export function OnlineLibrary({ local, accounts, showAccountActions = true }: { 
         const [response, metadata] = await Promise.all([
           fetch('/api/recordings/audio?' + query, { headers: localHeaders }),
           fetch('/api/recordings/charts?' + query, { headers: localHeaders })
-            .then(body<{ charts: Partial<Record<Lane, string>>; demo: boolean }>),
+            .then(body<{ charts: Partial<Record<Lane, string>> }>),
         ])
         if (!response.ok) throw new Error('Could not read the selected recording.')
         const audio = await response.blob()
@@ -162,8 +162,7 @@ export function OnlineLibrary({ local, accounts, showAccountActions = true }: { 
         const id = await upload(new File([audio], candidate.name, { type: audio.type }), 'recording', sourceKey)
         const existing = await request<Chart[]>('/files/' + id + '/charts')
         for (const chartLane of lanes) {
-          const settings = localSettings(chartLane, candidate.id) ??
-            (metadata.demo && chartLane === 'Analysis' ? localSettings(chartLane, 'tangos-first') : null)
+          const settings = localSettings(chartLane, candidate.id)
           if (existing.some(chart => chart.lane === chartLane) || (metadata.charts[chartLane] === undefined && !settings)) continue
           const { chart, ...rest } = settings ?? {}
           await request('/files/' + id + '/charts/' + chartLane, 'PUT', {
