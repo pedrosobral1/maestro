@@ -57,7 +57,27 @@ export function configuredLibrary(env = process.env, { database, authenticateSes
   })
 }
 
-export function createLibrary({ database, storage, bucket, authenticate, authenticateSession }) {
+// Each account gets a request budget per minute, so one session (or a stolen one) cannot hammer the
+// database or mint signed links without limit. Cloudflare only rate-limits the sign-in routes.
+function ownerRateLimit({ limit, windowMs }) {
+  let windowStart = Date.now()
+  let counts = new Map()
+  return (req, res, next) => {
+    const now = Date.now()
+    if (now - windowStart >= windowMs) {
+      windowStart = now
+      counts = new Map()
+    }
+    const count = (counts.get(req.owner) ?? 0) + 1
+    counts.set(req.owner, count)
+    if (count <= limit) return next()
+    res.set('Retry-After', String(Math.ceil((windowStart + windowMs - now) / 1000)))
+    res.status(429).json({ error: 'Too many library requests. Wait a minute and try again.' })
+  }
+}
+
+export function createLibrary({ database, storage, bucket, authenticate, authenticateSession,
+  rateLimit = { limit: 300, windowMs: 60_000 } }) {
   const router = express.Router()
   const staging = id => 'staging/' + id
   const final = id => 'files/' + id
@@ -87,6 +107,7 @@ export function createLibrary({ database, storage, bucket, authenticate, authent
     }
     next()
   })
+  router.use(ownerRateLimit(rateLimit))
   router.use(express.json({ limit: '2mb' }))
 
   router.get('/files', async (req, res) => {

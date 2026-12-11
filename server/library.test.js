@@ -226,3 +226,23 @@ test('invite-only sign-in opens the hosted library and sign-out revokes the sess
   assert.equal(afterLogout.status, 401)
   await afterLogout.json()
 })
+
+test('each account has its own request budget', async t => {
+  const database = { query: async () => ({ rows: [] }) }
+  const app = express()
+  app.use('/api/library', createLibrary({
+    database, storage: null, bucket: 'fixture', rateLimit: { limit: 3, windowMs: 60_000 },
+    authenticate: async token => token,
+  }))
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  const get = owner => fetch(`http://127.0.0.1:${server.address().port}/api/library/files`, {
+    headers: { Authorization: 'Bearer ' + owner },
+  })
+  for (let index = 0; index < 3; index++) assert.equal((await get('alice')).status, 200)
+  const limited = await get('alice')
+  assert.equal(limited.status, 429)
+  assert.ok(Number(limited.headers.get('retry-after')) > 0)
+  assert.equal((await get('bob')).status, 200, 'another account is not affected')
+})
