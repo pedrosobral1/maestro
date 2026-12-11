@@ -3,7 +3,7 @@ import {
   createDeviceNotebook, getDeviceRecording, listDeviceNotebooks, listDeviceRecordings,
   listDeviceStudy, saveDeviceChart, saveDeviceRecording, saveDeviceStudy,
 } from './deviceStorage'
-import type { CloudChart, CloudNotebook, CloudStudyItem } from './hostedStorage'
+import type { CloudChart, CloudStudyItem } from './hostedStorage'
 import {
   cloudPlayback, createCloudNotebook, listCloudNotebooks, listCloudRecordings,
   listCloudStudy, readCloudCharts, saveCloudChart, saveCloudStudy, uploadCloudFile, type UploadProgress,
