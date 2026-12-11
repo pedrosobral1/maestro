@@ -7,6 +7,7 @@
     "build": "tsc --noEmit && vite build",
     "start": "node server/start.js",
     "test": "node --test server/*.test.js && vitest run",
+    "demo:audio": "node scripts/demo-audio.js",
     "test:library": "node --test server/library.test.js",
     "pilot:copy": "node server/pilot-copy.js"
   },

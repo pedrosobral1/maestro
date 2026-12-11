@@ -15,7 +15,7 @@ It runs in two places with one codebase:
 
 ![Analysis: chord timeline and compás sheet for a take](docs/screenshots/analysis.png)
 
-<sub>The take in the screenshots is synthesised for this README: the Andalusian cadence Am–G–F–E at
+<sub>The take in the screenshots is synthesised (`npm run demo:audio` writes it): the Andalusian cadence Am–G–F–E at
 100 BPM. Chordino found the four chords, the beat tracker found 99.4 BPM, and the key estimate came
 back as E flamenco Phrygian.</sub>
 
@@ -93,6 +93,7 @@ docs/deployment.md  how the hosted library is deployed, and why
 | Uninvited or unverified accounts | The ID token must carry `email_verified: true` and an invited address. The invite list is checked again on every request. |
 | Cross-site writes on the hosted API | State-changing requests must carry the exact `Origin` of the site. |
 | One user reading another's files | Every query is scoped by the provider's subject ID; file IDs are UUIDs; signed URLs last 5 minutes. |
+| One session hammering the library | Each account gets 300 library requests a minute, then `429` with `Retry-After`. Cloudflare rate-limits the sign-in routes. Tested. |
 | Tampered or swapped uploads | The browser announces the SHA-256; the upload is signed with that checksum and checked again before the file is accepted. |
 | Lost updates on charts | Charts are versioned; a save with a stale revision gets `409` and the editor asks you to reopen. |
 | Attacks on the server | Cloudflare in front, origin firewall and Authenticated Origin Pulls, Caddy security headers, a non-root systemd unit with a read-only system. See [deployment](docs/deployment.md). |
@@ -100,26 +101,64 @@ docs/deployment.md  how the hosted library is deployed, and why
 
 ## Run it
 
-Requirements: Node.js 24 and macOS (audio decoding uses `afconvert`). Chord detection needs the
-Vamp host and the Chordino plugin (`brew install vamp-plugin-sdk`, then build
-[nnls-chroma](https://github.com/c4dm/nnls-chroma)). Set `MAESTRO_VAMP_HOST` if the host is not in
-Homebrew's default path.
+Local mode runs on **macOS** (audio decoding uses the built-in `afconvert`). You need **Node.js 24**;
+the UI, the tests and the build work without any audio tools.
 
 ```sh
 npm ci
-mkdir -p Recordings
+npm run demo:audio   # writes Recordings/Andalusian cadence (demo).wav, a synthetic take
 npm run dev          # http://127.0.0.1:4173
 ```
 
-Optional local tools, installed with [uv](https://docs.astral.sh/uv/):
+Open **Recording**, pick the demo take from the Recordings list, or use **Open audio** in **Analysis**.
+`Recordings/` and `Charts/` are created on first start; set `MAESTRO_DATA_DIR` to keep them elsewhere,
+such as a mounted backup share. For a production build: `npm run build && npm start`.
+
+### Chord detection (Chordino)
+
+Chord detection needs the Vamp host and the [NNLS Chroma / Chordino](https://github.com/c4dm/nnls-chroma)
+plugin. Without them the app still runs, and analysis answers with a setup hint instead of chords.
+
+```sh
+brew install vamp-plugin-sdk boost
+git clone https://github.com/c4dm/nnls-chroma.git && cd nnls-chroma
+V=$(brew --prefix vamp-plugin-sdk); B=$(brew --prefix boost)
+make -f Makefile.osx VAMP_SDK_DIR=$V/lib BOOST_ROOT=$B/include CPPFLAGS="-I$V/include" \
+  ARCHFLAGS="-arch $(uname -m) -mmacosx-version-min=11.0"
+mkdir -p ~/Library/Audio/Plug-Ins/Vamp
+cp nnls-chroma.dylib nnls-chroma.cat nnls-chroma.n3 ~/Library/Audio/Plug-Ins/Vamp/
+$V/bin/vamp-simple-host --list | grep -i chordino   # should list the Chordino outputs
+```
+
+Maestro looks for the host at `/opt/homebrew/opt/vamp-plugin-sdk/bin/vamp-simple-host` (Apple
+Silicon Homebrew). On an Intel Mac, set
+`MAESTRO_VAMP_HOST=/usr/local/opt/vamp-plugin-sdk/bin/vamp-simple-host`.
+
+### Beat tracking and guitar isolation (optional)
+
+Both run in Python environments inside the project folder, installed with [uv](https://docs.astral.sh/uv/).
+Expect roughly 300 MB for each, plus the Demucs model weights on its first run.
 
 ```sh
 uv venv --python 3.13 .venv-beats && uv pip install --python .venv-beats/bin/python librosa==0.11.0
 uv venv --python 3.13 .venv && uv pip install --python .venv/bin/python demucs-mlx==1.6.1   # Apple Silicon
 ```
 
-Production build: `npm run build && npm start`. Set `MAESTRO_DATA_DIR` to keep `Recordings/` and
-`Charts/` somewhere else, such as a mounted backup share.
+### Try the API directly
+
+The UI calls a small local API. With the server running and the demo take generated:
+
+```sh
+take="Recordings/Andalusian cadence (demo).wav"
+curl -s -X POST -H 'X-Maestro-Local: 1' -H 'Content-Type: application/octet-stream' \
+  --data-binary @"$take" 'http://127.0.0.1:4173/api/analyze?key=1&beats=1'
+# The defences in the table above, from the outside:
+curl -s -o /dev/null -w '%{http_code}\n' -X POST --data-binary @"$take" http://127.0.0.1:4173/api/analyze          # 403, no local header
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: evil.example' http://127.0.0.1:4173/api/workspace              # 403, DNS rebinding
+```
+
+Under `npm run dev`, Vite's own host check answers the second request first; `npm start` shows
+Maestro's.
 
 The hosted library needs PostgreSQL (`server/library-schema.sql`), a private S3-compatible bucket and
 an OIDC provider; see [`deploy/env.example`](deploy/env.example) and [docs/deployment.md](docs/deployment.md).
@@ -133,7 +172,7 @@ npm test        # server tests (node:test, PGlite for PostgreSQL) and frontend t
 
 The server tests run the library against an in-process PostgreSQL (PGlite), without contacting
 storage, and cover sign-in (state, invite list, verified email), sign-out, owner isolation and chart
-revisions, plus the local API's Host check and path handling. The frontend tests cover capo transposition, the chord
+revisions and the per-account rate limit, plus the local API's Host check, path handling and data-folder creation. The frontend tests cover capo transposition, the chord
 draft, the compás sheet, arrangement files and the playback beat grid.
 
 ## Design decisions
