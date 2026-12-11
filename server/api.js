@@ -17,6 +17,7 @@ import { listRecordings, recordingFile } from './recordings.js'
 import { recordingsDir } from './workspace.js'
 
 const run = promisify(execFile)
+const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i
 const demoFile = join(recordingsDir, 'Tangos_general_1st.m4a')
 const host = process.env.MAESTRO_VAMP_HOST || '/opt/homebrew/opt/vamp-plugin-sdk/bin/vamp-simple-host'
 const python = fileURLToPath(new URL('../.venv/bin/python', import.meta.url))
@@ -130,6 +131,12 @@ export function createApi() {
   const accounts = hosted ? configuredAccounts(database) : null
   const library = configuredLibrary(process.env, { database, authenticateSession: accounts?.authenticateSession })
   if (hosted && !library) throw new Error('Configure the private library before starting hosted Maestro.')
+  // The local server reads and writes the Recordings folder. Refuse any other Host so a web page
+  // cannot reach it through DNS rebinding (a hostile domain that resolves to 127.0.0.1).
+  if (!hosted) router.use('/api', (req, res, next) => {
+    if (localHost.test(req.get('Host') ?? '')) return next()
+    res.status(403).json({ error: 'Open Maestro at http://127.0.0.1.' })
+  })
   router.get('/api/health', async (_req, res) => {
     try {
       if (database) await database.query('SELECT 1')

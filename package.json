@@ -1,11 +1,12 @@
 {
-  "name": "maestro-studio",
+  "name": "maestro",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4173 --strictPort",
     "build": "tsc --noEmit && vite build",
     "start": "node server/start.js",
+    "test": "node --test server/*.test.js",
     "test:library": "node --test server/library.test.js",
     "pilot:copy": "node server/pilot-copy.js"
   },
