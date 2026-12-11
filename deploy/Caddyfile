@@ -1,0 +1,37 @@
+# Maestro's HTTPS front door. Install as /etc/caddy/Caddyfile (Debian caddy package).
+# See docs/deployment.md for why each line is here.
+{
+	# No admin API on a local port: nothing on the server can reconfigure Caddy. Apply changes with: systemctl restart caddy
+	admin off
+	# No Let's Encrypt and no port 80: Cloudflare sits in front (Full (strict)) and redirects HTTP to HTTPS itself.
+	auto_https off
+}
+
+https://maestro.example.com:443 {
+	tls /etc/caddy/certs/maestro.pem /etc/caddy/certs/maestro.key {
+		protocols tls1.2 tls1.3
+		# Authenticated Origin Pulls: only Cloudflare, presenting our own client certificate, may connect.
+		client_auth {
+			mode require_and_verify
+			trusted_ca_cert_file /etc/caddy/aop/ca.pem
+		}
+	}
+
+	encode zstd gzip
+
+	# Audio goes straight to the bucket; the app's own JSON requests are capped at 2 MiB.
+	request_body {
+		max_size 3MiB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), geolocation=()"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:4175
+}
