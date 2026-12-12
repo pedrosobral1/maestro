@@ -48,12 +48,13 @@ flowchart LR
     API1 --> Tools["afconvert · Chordino · librosa · Demucs<br/>(child processes, timeouts)"]
     API1 --> FS[(Recordings/ and Charts/)]
   end
+  UI2[Browser] --> CF[Cloudflare edge]
+  CF -->|443 only, Authenticated Origin Pulls| Caddy
   subgraph Server["Server (hosted mode)"]
-    CF[Cloudflare] --> Caddy --> API2[Express API on 127.0.0.1]
+    Caddy --> API2[Express API on 127.0.0.1]
     API2 --> PG[(PostgreSQL)]
-    API2 -.signs 5-minute URLs.-> S3[(Private S3 bucket)]
   end
-  UI2[Browser] --> CF
+  API2 -.signs 5-minute URLs.-> S3[(Private S3 bucket)]
   UI2 -->|upload / playback with signed URL| S3
   API2 <-->|OIDC + PKCE| IdP[Identity provider]
 ```
