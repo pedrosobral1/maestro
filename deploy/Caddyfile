@@ -29,7 +29,10 @@ https://maestro.example.com:443 {
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		X-Frame-Options DENY
-		Permissions-Policy "camera=(), geolocation=()"
+		Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
+		# Only Maestro's own files run. Audio plays and uploads straight to the bucket (signed URLs), so its
+		# host is allowed for media and fetch; blob: covers takes opened from disk. WaveSurfer needs inline styles.
+		Content-Security-Policy "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: https://storage.example.com; connect-src 'self' blob: https://storage.example.com"
 		-Server
 	}
 

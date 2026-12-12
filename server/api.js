@@ -24,6 +24,13 @@ const guitarScript = fileURLToPath(new URL('./isolate-guitar.py', import.meta.ur
 const beatsPython = fileURLToPath(new URL('../.venv-beats/bin/python', import.meta.url))
 const beatsScript = fileURLToPath(new URL('./track-beats.py', import.meta.url))
 
+// A missing local tool is the server's state, not a bad request: 503 tells the app to show the setup hint.
+function unavailable(message) {
+  const error = new Error(message)
+  error.status = 503
+  return error
+}
+
 async function decodeAudio(input, workdir, signal, mono) {
   const wav = join(workdir, 'analysis.wav')
   try {
@@ -50,11 +57,9 @@ async function detectChords(input, workdir, signal, { includeKey, includeBeats }
     }))
   } catch (error) {
     if (signal.aborted) throw error
-    const missing = new Error(error.code === 'ENOENT'
+    throw unavailable(error.code === 'ENOENT'
       ? 'The Vamp host is not installed. Follow "Chord detection" in the Maestro README, or set MAESTRO_VAMP_HOST.'
       : 'Chordino could not finish. Check that the Chordino plugin is installed (see the Maestro README).')
-    missing.status = 503
-    throw missing
   }
 
   const events = Array.from(stdout.matchAll(/^\s*(\d+(?:\.\d+)?):[ \t]+(\S[^\r\n]*)$/gm), ([, seconds, label], index) => ({
@@ -62,7 +67,11 @@ async function detectChords(input, workdir, signal, { includeKey, includeBeats }
     time: Number(seconds),
     label: label.trim(),
   }))
-  if (!events.length) throw new Error('Chordino returned no chord events.')
+  if (!events.length) {
+    const error = new Error('Chordino found no chords in this recording. Try a take with clear guitar chords.')
+    error.status = 422
+    throw error
+  }
   const result = { detector: 'Chordino', events }
   if (includeKey) {
     try {
@@ -98,7 +107,7 @@ async function isolateGuitar(input, workdir, signal, res) {
   try {
     await run(python, [guitarScript, wav, output], { timeout: 600_000, signal })
   } catch (error) {
-    if (error.code === 'ENOENT') throw new Error('Install the local guitar separator using the Maestro README.')
+    if (error.code === 'ENOENT') throw unavailable('Install the local guitar separator using the Maestro README.')
     if (signal.aborted) return
     process.stderr.write((error.stderr || error.message) + '\n')
     throw new Error('Guitar isolation could not finish. Try a shorter recording or check the local separator setup.')

@@ -96,7 +96,7 @@ docs/deployment.md  how the hosted library is deployed, and why
 | One session hammering the library | Each account gets 300 library requests a minute, then `429` with `Retry-After`. Cloudflare rate-limits the sign-in routes. Tested. |
 | Tampered or swapped uploads | The browser announces the SHA-256; the upload is signed with that checksum and checked again before the file is accepted. |
 | Lost updates on charts | Charts are versioned; a save with a stale revision gets `409` and the editor asks you to reopen. |
-| Attacks on the server | Cloudflare in front, origin firewall and Authenticated Origin Pulls, Caddy security headers, a non-root systemd unit with a read-only system. See [deployment](docs/deployment.md). |
+| Attacks on the server | Cloudflare in front, origin firewall and Authenticated Origin Pulls, Caddy security headers (a strict Content-Security-Policy, HSTS, no framing), a non-root systemd unit with a read-only system. See [deployment](docs/deployment.md). |
 | Vulnerable or leaked code | CI runs the tests, `npm audit`, gitleaks over the full history and CodeQL. |
 
 ## Run it
@@ -113,6 +113,8 @@ npm run dev          # http://127.0.0.1:4173
 Open **Recording**, pick the demo take from the Recordings list, or use **Open audio** in **Analysis**.
 `Recordings/` and `Charts/` are created on first start; set `MAESTRO_DATA_DIR` to keep them elsewhere,
 such as a mounted backup share. For a production build: `npm run build && npm start`.
+Port 4173 busy? Use `npm run dev -- --port 5173` or `PORT=5173 npm start`, and change the port in the
+`curl` examples below.
 
 ### Chord detection (Chordino)
 

@@ -47,7 +47,7 @@ Sign-in: Browser ──▶ OIDC provider ──▶ /api/account/callback ──�
 3. Configure the bucket: CORS for the exact Maestro origin (`PUT`, `GET`, `HEAD`; headers
    `content-type`, `range`, `x-amz-checksum-sha256`) and a lifecycle rule that expires `staging/`
    after one day.
-4. Install `deploy/Caddyfile` (Debian `caddy` package) and `deploy/maestro.service`, and put the
+4. Install `deploy/Caddyfile` (Debian `caddy` package; replace `maestro.example.com` with your hostname and `storage.example.com` in the Content-Security-Policy with your bucket's endpoint host) and `deploy/maestro.service`, and put the
    secrets from `deploy/env.example` in `/etc/maestro/env` (owner root, mode `0600`).
 5. Check from outside: an invited user can sign in, upload, reopen and sign out; a second account
    sees only its own files; an uninvited account is refused; the origin IP does not answer directly.
