@@ -11,7 +11,7 @@ import type { Meter } from './tablature'
 import { analysisTiming, placeChords } from './autoIntro'
 import type { EstimatedBeatGrid } from './autoIntro'
 import { ChordSheet } from './ChordSheet'
-import { playbackBeat, readPlaybackGrid, writeBeatTimes } from './playbackGrid'
+import { playbackBeat, readPlaybackGrid, splitBeatTimes, writeBeatTimes } from './playbackGrid'
 import { waveAppearance } from './wave'
 import { accept, processTrack, trackFromFile } from './track'
 import type { Track } from './track'
@@ -54,7 +54,6 @@ export function Studio({ recording, lane, paused, showAnalysis = false, showHarm
   const [keyResult, setKeyResult] = useState<{ trackId: string; key: HarmonyKey | null }>()
   const [autoResult, setAutoResult] = useState<{ trackId: string; grid: EstimatedBeatGrid | null; error?: string }>()
   const [autoMessage, setAutoMessage] = useState('')
-  const appliedAuto = useRef<typeof autoResult>(undefined)
   const writtenKey = useRef<typeof keyResult>(undefined)
   const openedHarmonyFile = useRef(false)
   const [alternate, setAlternate] = useState<Track>()
@@ -196,7 +195,10 @@ export function Studio({ recording, lane, paused, showAnalysis = false, showHarm
     analysisRequest.current = controller
     setAnalyzing(true)
     setAnalysisError('')
-    if (includeBeats) setAutoMessage('')
+    if (includeBeats) {
+      setAutoMessage('')
+      setAutoResult(undefined)
+    }
     try {
       const response = await processTrack('analyze', target, controller.signal, includeKey, includeBeats)
       const data = await response.json()
@@ -298,15 +300,16 @@ export function Studio({ recording, lane, paused, showAnalysis = false, showHarm
   const playbackGrid = useMemo(() => readPlaybackGrid(draftFile.text), [draftFile.text])
   const activeBeat = showHarmony && playing ? playbackBeat(playbackGrid, time) : null
 
-  useEffect(() => {
-    if (!showHarmony || !draftFile.path || draftFile.status === 'Resolve both edits'
-      || !autoResult || autoResult === appliedAuto.current || autoResult.trackId !== track.id) return
-    appliedAuto.current = autoResult
+  const finishedHarmony = autoResult?.trackId === track.id ? autoResult : undefined
+  const { notes: harmonyNotes, marker: harmonyMarker } = splitBeatTimes(draftFile.text)
+  const harmonyDisabled = !draftFile.path || draftFile.status === 'Resolve both edits'
+  function applyHarmonyDraft() {
+    if (harmonyDisabled || !finishedHarmony) return
     const metronome = playbackGrid?.metronome && playbackGrid.times && duration > 0
       ? { bpm: playbackGrid.bpm, times: playbackGrid.times, duration } : null
-    const timing = metronome ?? autoResult.grid
+    const timing = metronome ?? finishedHarmony.grid
     if (!timing) {
-      setAutoMessage(autoResult.error ?? 'Could not estimate a steady beat from this take. The chart is unchanged.')
+      setAutoMessage(finishedHarmony.error ?? 'Could not estimate a steady beat from this take. The chart is unchanged.')
       return
     }
 
@@ -326,7 +329,7 @@ export function Studio({ recording, lane, paused, showAnalysis = false, showHarm
       return writeBeatTimes(line.test(updated) ? updated.replace(line, notes) : notes + '\n' + updated, times)
     })
     setAutoMessage(gridLabel + (recordingCapo === null ? ' · sounding chords' : '') + ` · ${bars.length} compases in the estimate`)
-  }, [autoResult, draft, rawEvents, track.id, showHarmony, draftFile.path, draftFile.status, draftFile.text, recordingCapo, playbackGrid, duration])
+  }
 
   function seek(seconds: number) {
     player.current?.setTime(Math.min(Math.max(0, seconds), duration))
@@ -547,10 +550,8 @@ export function Studio({ recording, lane, paused, showAnalysis = false, showHarm
       </div>
     </section>
     {onHarmony && !showHarmony && <div className="recording-analysis-actions">
-      <button className="button action" type="button" disabled={analyzing || cleaning} onClick={() => {
-        if (keyResult?.trackId !== track.id || !keyResult.key) void analyze(track, true)
-        onHarmony()
-      }}><Guitar size={17} /> Harmony analysis</button>
+      <button className="button action" type="button" disabled={analyzing || cleaning}
+        onClick={onHarmony}><Guitar size={17} /> Harmony analysis</button>
       <button className="button plain" type="button" disabled><AudioLines size={17} /> Melody analysis (future)</button>
     </div>}
     {showHarmony && <section className="card chart harmony-editor" aria-labelledby="harmony-heading">
@@ -567,6 +568,10 @@ export function Studio({ recording, lane, paused, showAnalysis = false, showHarm
       {analyzing && <p role="status">Analyzing harmony…</p>}
       {analysisError && <p role="alert" className="error">{analysisError}</p>}
       <div className="harmony-tools">
+        {finishedHarmony ? <strong role="status">Done</strong> : <button className="button action" type="button"
+          disabled={harmonyDisabled || analyzing || cleaning} onClick={() => void analyze(track, true, true)}>
+          <ScanLine size={16} /> Analyse harmony
+        </button>}
         <CapoSelect id="recording-capo" value={recordingCapo} disabled={!draftFile.path} onChange={fret => {
           const entry = 'Capo: ' + (fret === null ? 'Unspecified' : fret === 0 ? 'No capo' : 'Fret ' + fret)
           draftFile.update(capoEntry ? draftFile.text.replace(capoEntry[0], entry) : entry + '\n' + draftFile.text)
@@ -575,15 +580,24 @@ export function Studio({ recording, lane, paused, showAnalysis = false, showHarm
           ? <><span><strong>Key shape (estimate): {recordingKeyShape}</strong></span>
             {recordingCapo !== 0 && <span>Sounding key: {soundingKey}</span>}</>
           : soundingKey && <span>Sounding key (estimate): {soundingKey}</span>}
-        <button className="button action" type="button" disabled={!draftFile.path || analyzing || cleaning || draftFile.status === 'Resolve both edits'}
-          onClick={() => void analyze(track, true, true)}><ScanLine size={16} /> Auto Analyse</button>
+        {finishedHarmony && <button className="button plain" type="button" disabled={harmonyDisabled}
+          onClick={applyHarmonyDraft}>Apply harmony draft</button>}
+        <button className="button plain" type="button" disabled={harmonyDisabled} onClick={() => {
+          const starter = capoEntry ? harmonyStarter.replace('Capo: Unspecified', capoEntry[0]) : harmonyStarter
+          if (draftFile.text === starter || !window.confirm('Replace the current chart with an empty harmony draft?')) return
+          draftFile.update(starter)
+          setAutoMessage('')
+        }}>Empty harmony draft</button>
       </div>
       {autoMessage && <p role="status">{autoMessage}</p>}
       {draftFile.path && draftFile.status !== 'Resolve both edits' && <ChordSheet text={draftFile.text} update={draftFile.update} activeBeat={activeBeat} />}
       <details className="harmony-notes" open={draftFile.status === 'Resolve both edits' ? true : undefined}>
         <summary>Edit Markdown notes</summary>
-        <textarea value={draftFile.text} aria-label="Editable harmony notes" spellCheck={false}
-          disabled={!draftFile.path} placeholder="Write your harmony notes here…" onChange={event => draftFile.update(event.target.value)} />
+        <textarea value={harmonyNotes} aria-label="Editable harmony notes" spellCheck={false}
+          disabled={!draftFile.path} placeholder="Write your harmony notes here…" onChange={event => {
+            const value = event.target.value
+            draftFile.update(harmonyMarker ? harmonyMarker + '\n' + value : value)
+          }} />
       </details>
       <DraftStatus draft={draftFile} />
     </section>}

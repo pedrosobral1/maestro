@@ -1,6 +1,16 @@
 import { expect, test } from 'vitest'
 import { arrangementDocument, parseArrangement } from '../arrangementFile'
-import { playbackBeat, readPlaybackGrid, writeBeatTimes } from '../playbackGrid'
+import { playbackBeat, readPlaybackGrid, splitBeatTimes, writeBeatTimes } from '../playbackGrid'
+
+test('editing chart notes keeps the stored beat times out of view and intact', () => {
+  const text = 'Beat grid (estimate): 120 BPM · beat 1 at 0:00.00\nMy notes'
+  const chart = writeBeatTimes(text, [0, 0.51, 1])
+  const { notes, marker } = splitBeatTimes(chart.replaceAll('\n', '\r\n'))
+  expect(notes).toBe(text.replaceAll('\n', '\r\n'))
+  const edited = marker + '\n' + notes.replace('My notes', 'New notes')
+  expect(splitBeatTimes(edited).notes).toContain('New notes')
+  expect(readPlaybackGrid(edited)).toEqual(readPlaybackGrid(chart))
+})
 import { fillIntro, formatChordSection, harmonyStarter, prepareChordSheet, readChordSheet } from '../tablature'
 
 const settings = {
