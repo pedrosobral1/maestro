@@ -4,6 +4,8 @@ import { BookOpen, FileAudio, FilePlus2, FolderOpen, Mic, Plus, Waves } from 'lu
 import WaveSurfer from 'wavesurfer.js'
 import { NewRecording } from './NewRecording'
 import { ChordSheet } from './ChordSheet'
+import { splitBeatTimes } from './playbackGrid'
+import { harmonyStarter } from './tablature'
 import type { Destination } from './deviceStorage'
 import type { StorageChart, StorageNotebook, StorageRecording, StorageStudyItem } from './storageAdapters'
 import { getStorageAdapter } from './storageAdapters'
@@ -49,6 +51,7 @@ function HostedRecording({ namespace }: { namespace: string }) {
   const [upload, setUpload] = useState<{ name: string; sent: number; total: number; started: number } | null>(null)
   const [failedFile, setFailedFile] = useState<File | null>(null)
   const title = recordings.find(file => file.id === selectedId)?.name
+  const { notes, marker } = splitBeatTimes(chart.chart)
   const adapter = destination ? getStorageAdapter(destination, namespace) : null
 
   async function refresh(target: Destination) {
@@ -121,7 +124,7 @@ function HostedRecording({ namespace }: { namespace: string }) {
 
   return <div className={destination ? 'recording-layout' : undefined}>
     <div className="recording-workspace">
-    <div className="project"><div><div className="recording-label"><Mic size={15} /> Recording</div><h1>{title?.replace(/\.[a-z\d]+$/i, '') || 'Your recordings'}</h1></div>
+    <div className="project hosted-recording-header"><div><div className="recording-label"><Mic size={15} /> Recording</div><h1 className={title ? 'recording-title' : undefined}>{title?.replace(/\.[a-z\d]+$/i, '') || 'Your recordings'}</h1></div>
       <div className="project-actions">
         <label className="storage-select"><span>Save location</span><select value={destination} disabled={busy} onChange={event => setDestination(event.target.value as Destination | '')}>
           <option value="">Choose…</option><option value="device">This device</option><option value="cloud">Maestro cloud library</option>
@@ -143,7 +146,17 @@ function HostedRecording({ namespace }: { namespace: string }) {
       </section>
       <section className="card hosted-recording-detail" aria-labelledby="account-chart-heading">
         <h2 id="account-chart-heading">Harmony chart</h2>
-        <label className="hosted-chart-label"><textarea aria-label="Harmony chart" value={chart.chart} disabled={busy} onChange={event => setChart(previous => ({ ...previous, chart: event.target.value }))} placeholder="Add your chord chart…" /></label>
+        <div className="project-actions">
+          <button type="button" className="button plain" disabled={busy} onClick={() => {
+            if (chart.chart === harmonyStarter) return
+            if (chart.chart.trim() && !window.confirm('Replace the current chart with an empty harmony draft?')) return
+            setChart(previous => ({ ...previous, chart: harmonyStarter }))
+          }}>Empty harmony draft</button>
+        </div>
+        <label className="hosted-chart-label"><textarea aria-label="Harmony chart" value={notes} disabled={busy} onChange={event => {
+          const value = event.target.value
+          setChart(previous => ({ ...previous, chart: marker ? marker + '\n' + value : value }))
+        }} placeholder="Add your chord chart…" /></label>
         {chart.chart && <ChordSheet text={chart.chart} activeBeat={null} update={busy ? undefined : value => setChart(previous => ({ ...previous, chart: value }))} />}
         <button type="button" className="button action" disabled={busy} onClick={() => void persistChart()}>Save chart</button>
       </section>

@@ -116,7 +116,7 @@ export function App() {
           <section className="project">
             <div>
               <div className="recording-label"><FileAudio size={15} /> Recording</div>
-              <h1>{recording ? recording.name.replace(/\.[a-z\d]+$/i, '') : 'Recording'}</h1>
+              <h1 className={isRecording && recording ? 'recording-title' : undefined}>{recording ? recording.name.replace(/\.[a-z\d]+$/i, '') : 'Recording'}</h1>
             </div>
             <div className="project-actions">
               <label className={'button ' + (isRecording ? 'plain' : 'open-file')}><FolderOpen size={17} /> Open audio

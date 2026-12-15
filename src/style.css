@@ -352,6 +352,9 @@ td { border-bottom: 1px solid #eeefe9; }
 .hosted-signout { color: white !important; background: #ffffff14 !important; border-color: #ffffff30 !important; }
 .storage-select { display: grid; gap: 4px; min-width: 185px; color: var(--muted); font-size: 11px; font-weight: 650; }
 .storage-select select { width: 100%; color: var(--ink); font-size: 13px; }
+.project .recording-title { font-size: clamp(26px, 3vw, 36px); }
+.hosted-recording-header .project-actions { align-items: end; }
+.hosted-recording-header .storage-select select { min-height: 37px; }
 .storage-note { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .hosted-recording-detail { display: grid; gap: 13px; margin-top: 16px; padding: 18px; }
 .transport audio { width: 100%; }

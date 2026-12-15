@@ -1,6 +1,13 @@
 type PlaybackGrid = { bpm: number; beatOne: number; times?: number[]; metronome: boolean }
 
-const beatTimesLine = /^<!-- Maestro beat times: ([0-9.,]+) -->$/m
+const beatTimesLine = /^<!-- Maestro beat times: ([0-9.,]+) -->(?=\r?$)/m
+
+export function splitBeatTimes(text: string) {
+  const match = beatTimesLine.exec(text)
+  if (!match) return { notes: text, marker: '' }
+  const after = match.index + match[0].length
+  return { notes: text.slice(0, match.index) + text.slice(after).replace(/^\r?\n/, ''), marker: match[0] }
+}
 
 export function writeBeatTimes(text: string, times: number[]) {
   const marker = '<!-- Maestro beat times: ' + times.map(time => Number(time.toFixed(3))).join(',') + ' -->'
