@@ -9,6 +9,7 @@ import { harmonyStarter } from './tablature'
 import type { Destination } from './deviceStorage'
 import type { StorageChart, StorageNotebook, StorageRecording, StorageStudyItem } from './storageAdapters'
 import { getStorageAdapter } from './storageAdapters'
+import { recordingLabels } from './recordingNames'
 import { waveAppearance } from './wave'
 import './style.css'
 
@@ -50,7 +51,8 @@ function HostedRecording({ namespace }: { namespace: string }) {
   const [message, setMessage] = useState('')
   const [upload, setUpload] = useState<{ name: string; sent: number; total: number; started: number } | null>(null)
   const [failedFile, setFailedFile] = useState<File | null>(null)
-  const title = recordings.find(file => file.id === selectedId)?.name
+  const labels = recordingLabels(recordings)
+  const title = labels.get(selectedId)
   const { notes, marker } = splitBeatTimes(chart.chart)
   const adapter = destination ? getStorageAdapter(destination, namespace) : null
 
@@ -124,7 +126,7 @@ function HostedRecording({ namespace }: { namespace: string }) {
 
   return <div className={destination ? 'recording-layout' : undefined}>
     <div className="recording-workspace">
-    <div className="project hosted-recording-header"><div><div className="recording-label"><Mic size={15} /> Recording</div><h1 className={title ? 'recording-title' : undefined}>{title?.replace(/\.[a-z\d]+$/i, '') || 'Your recordings'}</h1></div>
+    <div className="project hosted-recording-header"><div><div className="recording-label"><Mic size={15} /> Recording</div><h1 className={title ? 'recording-title' : undefined}>{title || 'Your recordings'}</h1></div>
       <div className="project-actions">
         <label className="storage-select"><span>Save location</span><select value={destination} disabled={busy} onChange={event => setDestination(event.target.value as Destination | '')}>
           <option value="">Choose…</option><option value="device">This device</option><option value="cloud">Maestro cloud library</option>
@@ -171,7 +173,7 @@ function HostedRecording({ namespace }: { namespace: string }) {
       <div className="card-header"><h2 id="account-recordings-heading"><FolderOpen size={18} /> Recordings</h2></div>
       {!recordings.length && <p className="storage-note">No recordings saved here yet.</p>}
       <ul>{recordings.map(file => <li key={file.id}><button type="button" disabled={busy} aria-current={file.id === selectedId || undefined} onClick={() => void openRecording(file.id)}>
-        <FileAudio size={16} /><span><strong>{file.name}</strong></span></button></li>)}</ul>
+        <FileAudio size={16} /><span><strong>{labels.get(file.id)}</strong></span></button></li>)}</ul>
     </aside>}
   </div>
 }
