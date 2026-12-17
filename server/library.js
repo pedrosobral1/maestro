@@ -112,7 +112,7 @@ export function createLibrary({ database, storage, bucket, authenticate, authent
 
   router.get('/files', async (req, res) => {
     const { rows } = await database.query(
-      'SELECT id, kind, name, content_type, bytes FROM maestro_library_files WHERE owner = $1 AND ready ORDER BY created_at DESC LIMIT 1000',
+      'SELECT id, kind, name, content_type, bytes FROM maestro_library_files WHERE owner = $1 AND ready ORDER BY created_at DESC, id LIMIT 1000',
       [req.owner])
     res.json(rows)
   })

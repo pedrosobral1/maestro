@@ -37,7 +37,11 @@ export interface MaestroStorageAdapter {
 export function getStorageAdapter(id: Destination, namespace: string): MaestroStorageAdapter {
   if (id === 'device') return {
     id, label: 'this device',
-    async listRecordings() { return (await listDeviceRecordings(namespace)).map(({ id, name }) => ({ id, name })) },
+    async listRecordings() {
+      return (await listDeviceRecordings(namespace))
+        .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+        .map(({ id, name }) => ({ id, name }))
+    },
     async saveRecording(file) { return (await saveDeviceRecording(namespace, file)).id },
     async openRecording(recordingId) {
       const recording = await getDeviceRecording(namespace, recordingId)
