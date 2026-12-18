@@ -206,8 +206,9 @@ td { border-bottom: 1px solid #eeefe9; }
 .sheet-measures { display: grid; min-width: 0; }
 .sheet-measure { position: relative; display: grid; min-width: 0; }
 .sheet-measure + .sheet-measure { border-left: 1px solid var(--green); }
-.sheet-beat { position: relative; min-width: 0; }
-.sheet-measure input { width: 100%; min-width: 0; border: 0; padding: 4px 1px 14px; background: transparent; color: var(--ink); font: 600 clamp(15px, 1.8vw, 23px)/1.2 Georgia, serif; text-align: center; }
+/* Each beat cell sizes its chord to its own width, so three-letter chords such as Bbm aren't clipped. */
+.sheet-beat { position: relative; min-width: 0; container-type: inline-size; }
+.sheet-measure input { width: 100%; min-width: 0; border: 0; padding: 4px 1px 14px; background: transparent; color: var(--ink); font: 600 clamp(11px, min(max(15px, 1.8vw), 38cqi), 23px)/1.2 Georgia, serif; text-align: center; }
 .sheet-measure input:hover, .sheet-measure.selected-measure { background: var(--soft); }
 .sheet-measure.playing-measure { background: #fae7ad; box-shadow: inset 0 -3px #a57012; }
 .sheet-measure.playing-measure input:hover { background: transparent; }
