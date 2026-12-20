@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { AudioLines, ChevronLeft, ChevronRight, Download, Guitar, Layers, ListMusic, Pause, Play, Plus, Repeat2, ScanLine, Waves } from 'lucide-react'
 import WaveSurfer from 'wavesurfer.js'
-import { basicChord, chordDraft, keyShape, measureLength, playbackBounds, pretty, shape, timecode } from './music'
+import { chordDraft, keyShape, measureLength, playbackBounds, pretty, shape, timecode } from './music'
 import type { Arrangement, ChordEvent, PlaybackRange, Rhythm } from './music'
 import { arrangementDocument, arrangementLimit, audioFingerprint, parseArrangement } from './arrangementFile'
 import { download } from './download'
@@ -255,7 +255,7 @@ export function Studio({ recording, lane, paused, showAnalysis = false, showHarm
   const grid = measure !== null && beatOne !== null && beatOne >= 0 && beatOne < duration ? { measure, beatOne } : null
   const currentMeasure = grid && time >= grid.beatOne ? Math.floor((time - grid.beatOne) / grid.measure) : null
   const eventKey = (event: ChordEvent) => JSON.stringify([track.id, event.time, event.label])
-  const labelFor = (event: ChordEvent) => arrangement.edits[eventKey(event)] ?? basicChord(event.label)
+  const labelFor = (event: ChordEvent) => arrangement.edits[eventKey(event)] ?? event.label
   const draft = useMemo(() => {
     const keep = new Set<string>()
     const labeled = rawEvents.map(event => {

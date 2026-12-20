@@ -4,19 +4,23 @@ import { BookOpen, FileAudio, FilePlus2, FolderOpen, Mic, Plus, Waves } from 'lu
 import WaveSurfer from 'wavesurfer.js'
 import { NewRecording } from './NewRecording'
 import { ChordSheet } from './ChordSheet'
-import { splitBeatTimes } from './playbackGrid'
-import { harmonyStarter } from './tablature'
+import { HostedHarmony } from './HostedHarmony'
 import type { Destination } from './deviceStorage'
 import type { StorageChart, StorageNotebook, StorageRecording, StorageStudyItem } from './storageAdapters'
 import { getStorageAdapter } from './storageAdapters'
+import { splitBeatTimes } from './playbackGrid'
 import { recordingLabels } from './recordingNames'
 import { waveAppearance } from './wave'
 import './style.css'
 
-export function AccountWorkspace({ namespace, section }: { namespace: string; section: 'recording' | 'analysis' | 'study' }) {
-  if (section === 'recording') return <HostedRecording namespace={namespace} />
+export function AccountWorkspace({ namespace, section, analysis }: {
+  namespace: string; section: 'recording' | 'analysis' | 'study'; analysis?: boolean
+}) {
+  if (section === 'recording') return <HostedRecording namespace={namespace} analysis={analysis} />
   if (section === 'study') return <HostedStudy namespace={namespace} />
-  return <section className="card future-card"><h1>Analysis</h1><p>Chord analysis runs in Maestro on your Mac.</p></section>
+  return <section className="card future-card"><h1>Analysis</h1><h2>Harmony Analysis</h2><p>{analysis
+    ? <>Open a recording in <a href="#recording">Recording</a> and choose Analyse harmony.</>
+    : 'Coming soon'}</p></section>
 }
 
 function RecordingPlayer({ url }: { url: string }) {
@@ -40,7 +44,7 @@ function RecordingPlayer({ url }: { url: string }) {
   </>
 }
 
-function HostedRecording({ namespace }: { namespace: string }) {
+function HostedRecording({ namespace, analysis }: { namespace: string; analysis?: boolean }) {
   const [destination, setDestination] = useState<Destination | ''>('')
   const [recordings, setRecordings] = useState<StorageRecording[]>([])
   const [selectedId, setSelectedId] = useState('')
@@ -51,6 +55,7 @@ function HostedRecording({ namespace }: { namespace: string }) {
   const [message, setMessage] = useState('')
   const [upload, setUpload] = useState<{ name: string; sent: number; total: number; started: number } | null>(null)
   const [failedFile, setFailedFile] = useState<File | null>(null)
+  const originalName = recordings.find(file => file.id === selectedId)?.name
   const labels = recordingLabels(recordings)
   const title = labels.get(selectedId)
   const { notes, marker } = splitBeatTimes(chart.chart)
@@ -83,10 +88,9 @@ function HostedRecording({ namespace }: { namespace: string }) {
         progress => setUpload({ name: file.name, ...progress, started }))
       setUpload(null)
       await refresh(destination)
-      setSelectedId(id)
-      await openRecording(id, destination)
+      const opened = await openRecording(id, destination)
       setRecordingOpen(false)
-      setMessage('Saved to ' + getStorageAdapter(destination, namespace).label + '.')
+      if (opened) setMessage('Saved to ' + getStorageAdapter(destination, namespace).label + '.')
     } catch (cause) {
       setFailedFile(file)
       throw cause
@@ -101,8 +105,10 @@ function HostedRecording({ namespace }: { namespace: string }) {
       setAudioUrl(opened.url)
       setChart(opened.chart)
       setSelectedId(id)
+      return true
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : 'Could not open this recording.')
+      return false
     } finally { setBusy(false) }
   }
 
@@ -139,6 +145,10 @@ function HostedRecording({ namespace }: { namespace: string }) {
         <button type="button" className="button open-file" disabled={!destination || busy} aria-haspopup="dialog" onClick={() => setRecordingOpen(true)}><FilePlus2 size={17} /> New file</button>
       </div>
     </div>
+    {!analysis && <section className="card future-card" aria-labelledby="recording-harmony-heading">
+      <h2 id="recording-harmony-heading">Harmony Analysis</h2>
+      <p>Coming soon</p>
+    </section>}
     {audioUrl && <>
       <section className="card" aria-labelledby="account-listen-heading">
         <div className="card-header"><h2 id="account-listen-heading"><Waves size={19} /> Listen</h2>
@@ -148,13 +158,9 @@ function HostedRecording({ namespace }: { namespace: string }) {
       </section>
       <section className="card hosted-recording-detail" aria-labelledby="account-chart-heading">
         <h2 id="account-chart-heading">Harmony chart</h2>
-        <div className="project-actions">
-          <button type="button" className="button plain" disabled={busy} onClick={() => {
-            if (chart.chart === harmonyStarter) return
-            if (chart.chart.trim() && !window.confirm('Replace the current chart with an empty harmony draft?')) return
-            setChart(previous => ({ ...previous, chart: harmonyStarter }))
-          }}>Empty harmony draft</button>
-        </div>
+        <HostedHarmony key={destination + ':' + selectedId} fileId={selectedId} chart={chart.chart} enabled={Boolean(analysis)} disabled={busy}
+          deviceAudio={destination === 'device' ? { url: audioUrl, name: originalName ?? '' } : undefined}
+          update={value => setChart(previous => ({ ...previous, chart: value }))} />
         <label className="hosted-chart-label"><textarea aria-label="Harmony chart" value={notes} disabled={busy} onChange={event => {
           const value = event.target.value
           setChart(previous => ({ ...previous, chart: marker ? marker + '\n' + value : value }))

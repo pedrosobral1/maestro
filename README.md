@@ -11,7 +11,8 @@ It runs in two places with one codebase:
 - **On your Mac**, as a local studio. Audio analysis runs here, on your own files, and nothing leaves
   the machine.
 - **Online**, as an invite-only private library. Recordings, charts and a study notebook sync between
-  devices behind OpenID Connect sign-in, with files in a private S3 bucket.
+  devices behind OpenID Connect sign-in, with files in a private S3 bucket. Harmony analysis runs the
+  same code as on the Mac, in a sandboxed analyser on the server with no network.
 
 ![Analysis: chord timeline and compás sheet for a take](docs/screenshots/analysis.png)
 
@@ -21,9 +22,9 @@ back as E flamenco Phrygian.</sub>
 
 ## What it does
 
-- **Chord detection.** [Chordino](https://github.com/c4dm/nnls-chroma) finds timed chord changes. Maestro
-  simplifies the raw output into a playable draft, hides brief detours that return to the held chord,
-  and lets you correct or confirm any chord. Corrections are saved per chord with the take.
+- **Chord detection.** [Chordino](https://github.com/c4dm/nnls-chroma) finds timed chord changes. Maestro keeps
+  the full chord (Bbmaj7, Gm6, D7/F#), hides brief detours that return to the held chord, and lets you
+  correct or confirm any chord. Corrections are saved per chord with the take.
 - **Beat and key.** A librosa beat tracker estimates tempo and beat 1, and a chroma-based estimate
   suggests the key (including flamenco Phrygian), with an alternative when it is unsure.
 - **Compás sheet.** Chords are placed on a bar-and-beat grid in 2/4, 3/4, 4/4, 6/8 or 12-beat compás.
@@ -45,7 +46,7 @@ back as E flamenco Phrygian.</sub>
 flowchart LR
   subgraph Mac["Mac (local mode)"]
     UI1[React UI] -->|loopback only| API1[Express API]
-    API1 --> Tools["afconvert · Chordino · librosa · Demucs<br/>(child processes, timeouts)"]
+    API1 --> Tools["ffmpeg · Chordino · librosa · Demucs<br/>(child processes, timeouts)"]
     API1 --> FS[(Recordings/ and Charts/)]
   end
   UI2[Browser] --> CF[Cloudflare edge]
@@ -53,6 +54,7 @@ flowchart LR
   subgraph Server["Server (hosted mode)"]
     Caddy --> API2[Express API on 127.0.0.1]
     API2 --> PG[(PostgreSQL)]
+    API2 -->|Unix socket| AN["Analyser: ffmpeg · Chordino · librosa<br/>(own user, no network)"]
   end
   API2 -.signs 5-minute URLs.-> S3[(Private S3 bucket)]
   UI2 -->|upload / playback with signed URL| S3
@@ -67,6 +69,10 @@ server/
   library-schema.sql
   recordings.js     Recordings folder listing and safe path resolution
   drafts.js         Markdown charts on disk with three-way merge
+  analysis.js       ffmpeg decode, Chordino chords, key, beats (shared by local and hosted)
+  analyzer.js       sandboxed hosted analyser on a Unix socket
+  library-analysis.js  hosted analysis jobs, per-account daily limits
+  backup.js         encrypted export of one account's rows and audio
   key.js            key estimate from chroma
   track-beats.py    beat tracker (librosa)
   isolate-guitar.py guitar stem (Demucs MLX)
@@ -102,7 +108,7 @@ docs/deployment.md  how the hosted library is deployed, and why
 
 ## Run it
 
-Local mode runs on **macOS** (audio decoding uses the built-in `afconvert`). You need **Node.js 24**;
+Local mode runs on **macOS**, and audio is decoded with **ffmpeg** (`brew install ffmpeg`). You need **Node.js 24**;
 the UI, the tests and the build work without any audio tools.
 
 ```sh
@@ -143,7 +149,7 @@ Both run in Python environments inside the project folder, installed with [uv](h
 Expect roughly 300 MB for each, plus the Demucs model weights on its first run.
 
 ```sh
-uv venv --python 3.13 .venv-beats && uv pip install --python .venv-beats/bin/python librosa==0.11.0
+uv venv --python 3.13 .venv-beats && uv pip install --python .venv-beats/bin/python -r server/requirements-beats.txt
 uv venv --python 3.13 .venv && uv pip install --python .venv/bin/python demucs-mlx==1.6.1   # Apple Silicon
 ```
 
@@ -180,8 +186,10 @@ draft, the compás sheet, arrangement files and the playback beat grid.
 
 ## Design decisions
 
-- **Analysis stays on the Mac.** Chordino, librosa and Demucs are heavy and some are Apple Silicon
-  builds. Keeping them local means the server is small and never runs code on uploaded audio.
+- **One analysis, two places.** `server/analysis.js` runs on the Mac and on the server, so a take gets
+  the same chords, key and beats in both. On the server it runs in its own service with no network, no
+  access to the app's secrets, 1 GB of memory and one job at a time, because uploaded audio is
+  untrusted input to ffmpeg. Demucs stays on the Mac: it is too heavy for a small server.
 - **Charts are Markdown files.** They are readable, diffable and editable in any editor. The cost is
   a merge step, which is why the editor uses three-way merge rather than last-write-wins.
 - **Store sounding chords, show shapes.** One source of truth survives capo changes and transposition.

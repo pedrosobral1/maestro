@@ -1,7 +1,7 @@
 [Unit]
 Description=Maestro private music library
-After=network-online.target postgresql.service
-Wants=network-online.target
+After=network-online.target postgresql.service maestro-analyzer.service
+Wants=network-online.target maestro-analyzer.service
 ConditionPathExists=/etc/maestro/env
 
 
@@ -9,12 +9,15 @@ ConditionPathExists=/etc/maestro/env
 Type=simple
 User=maestro
 Group=maestro
+# Lets Maestro reach the analyser's socket, and nothing else of it.
+SupplementaryGroups=maestro-analyzer
 WorkingDirectory=/opt/maestro/app
 Environment=NODE_ENV=production
 Environment=MAESTRO_MODE=hosted
 Environment=MAESTRO_HOST=127.0.0.1
 Environment=PORT=4175
 Environment="MAESTRO_DATABASE_URL=postgresql:///maestro?host=/var/run/postgresql&user=maestro"
+Environment=MAESTRO_ANALYZER_SOCKET=/run/maestro-analyzer/analyzer.sock
 EnvironmentFile=/etc/maestro/env
 ExecStart=/usr/bin/node server/start.js
 Restart=on-failure

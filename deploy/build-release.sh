@@ -9,7 +9,7 @@ npm run build >&2
 npm test >&2
 
 cp package.json package-lock.json "$release/"
-cp -R dist server deploy/maestro.service deploy/Caddyfile deploy/env.example "$release/"
+cp -R dist server deploy/maestro.service deploy/maestro-analyzer.service deploy/Caddyfile deploy/env.example deploy/backup.sh deploy/maestro-backup.service deploy/maestro-backup.timer "$release/"
 rm "$release"/server/*.test.js
 (
   cd "$release"

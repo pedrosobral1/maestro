@@ -24,6 +24,12 @@ export async function cloudRequest<T>(path: string, method = 'GET', data?: unkno
   }))
 }
 
+export async function uploadDeviceAudio<T>(path: string, audio: Blob, contentType: string): Promise<T> {
+  return parse<T>(await fetch('/api/library' + path, {
+    method: 'POST', body: audio, headers: { 'Content-Type': contentType }, cache: 'no-store',
+  }))
+}
+
 export type UploadProgress = { sent: number; total: number }
 
 function putWithProgress(url: string, headers: Record<string, string> | undefined, file: File,

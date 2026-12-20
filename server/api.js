@@ -11,95 +11,15 @@ import pg from 'pg'
 import { configuredAccounts } from './accounts.js'
 import { configuredLibrary } from './library.js'
 import { editDraft, readExistingDrafts } from './drafts.js'
-import { estimateKey } from './key.js'
+import { decodeAudio, detectChords, unavailable } from './analysis.js'
 import { listRecordings, recordingFile } from './recordings.js'
 
 import { ensureWorkspace, recordingsDir } from './workspace.js'
 
 const run = promisify(execFile)
 const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i
-const host = process.env.MAESTRO_VAMP_HOST || '/opt/homebrew/opt/vamp-plugin-sdk/bin/vamp-simple-host'
 const python = fileURLToPath(new URL('../.venv/bin/python', import.meta.url))
 const guitarScript = fileURLToPath(new URL('./isolate-guitar.py', import.meta.url))
-const beatsPython = fileURLToPath(new URL('../.venv-beats/bin/python', import.meta.url))
-const beatsScript = fileURLToPath(new URL('./track-beats.py', import.meta.url))
-
-// A missing local tool is the server's state, not a bad request: 503 tells the app to show the setup hint.
-function unavailable(message) {
-  const error = new Error(message)
-  error.status = 503
-  return error
-}
-
-async function decodeAudio(input, workdir, signal, mono) {
-  const wav = join(workdir, 'analysis.wav')
-  try {
-    const channels = mono ? ['-c', '1'] : []
-    await run('/usr/bin/afconvert', ['-f', 'WAVE', '-d', 'LEI16', ...channels, input, wav], {
-      timeout: 60_000, signal,
-    })
-  } catch {
-    const error = new Error('Could not decode this recording. Try a WAV, M4A, or MP3 file.')
-    error.status = 422
-    throw error
-  }
-  return wav
-}
-
-async function detectChords(input, workdir, signal, { includeKey, includeBeats }) {
-  const wav = await decodeAudio(input, workdir, signal, true)
-  let stdout
-  try {
-    ({ stdout } = await run(host, ['nnls-chroma:chordino:simplechord', wav], {
-      timeout: 120_000,
-      maxBuffer: 8 * 1024 * 1024,
-      signal,
-    }))
-  } catch (error) {
-    if (signal.aborted) throw error
-    throw unavailable(error.code === 'ENOENT'
-      ? 'The Vamp host is not installed. Follow "Chord detection" in the Maestro README, or set MAESTRO_VAMP_HOST.'
-      : 'Chordino could not finish. Check that the Chordino plugin is installed (see the Maestro README).')
-  }
-
-  const events = Array.from(stdout.matchAll(/^\s*(\d+(?:\.\d+)?):[ \t]+(\S[^\r\n]*)$/gm), ([, seconds, label], index) => ({
-    id: String(index),
-    time: Number(seconds),
-    label: label.trim(),
-  }))
-  if (!events.length) {
-    const error = new Error('Chordino found no chords in this recording. Try a take with clear guitar chords.')
-    error.status = 422
-    throw error
-  }
-  const result = { detector: 'Chordino', events }
-  if (includeKey) {
-    try {
-      const chroma = await run(host, ['nnls-chroma:nnls-chroma:bothchroma', wav], {
-        timeout: 120_000, maxBuffer: 64 * 1024 * 1024, signal,
-      })
-      result.key = estimateKey(chroma.stdout)
-    } catch (error) {
-      if (signal.aborted) throw error
-      process.stderr.write((error.stderr || error.message) + '\n')
-      result.key = null
-    }
-  }
-  if (includeBeats) {
-    try {
-      const beats = await run(beatsPython, [beatsScript, wav], { timeout: 180_000, signal, maxBuffer: 4 * 1024 * 1024 })
-      result.beatGrid = JSON.parse(beats.stdout)
-    } catch (error) {
-      if (signal.aborted) throw error
-      process.stderr.write((error.stderr || error.message) + '\n')
-      result.beatGrid = null
-      result.beatError = error.code === 'ENOENT'
-        ? 'Install the beat tracker using the Maestro README.'
-        : 'Beat detection could not finish.'
-    }
-  }
-  return result
-}
 
 async function isolateGuitar(input, workdir, signal, res) {
   const wav = await decodeAudio(input, workdir, signal, false)
@@ -162,7 +82,11 @@ export function createApi() {
       res.status(503).json({ ok: false })
     }
   })
-  router.get('/api/workspace', (_req, res) => res.json({ local: !hosted, library: Boolean(library), accounts: Boolean(accounts) }))
+  router.get('/api/workspace', (_req, res) => res.json({
+    local: !hosted, library: Boolean(library), accounts: Boolean(accounts),
+    analysis: Boolean(hosted && accounts && (process.env.MAESTRO_ANALYZER_SOCKET
+      || (process.env.MAESTRO_MOISES_API_KEY && process.env.MAESTRO_MOISES_WORKFLOW))),
+  }))
   if (accounts) router.use('/api/account', accounts.router)
   if (library) router.use('/api/library', library)
   const allowLocal = (req, res, next) => {

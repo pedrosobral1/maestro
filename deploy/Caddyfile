@@ -19,8 +19,21 @@ https://maestro.example.com:443 {
 
 	encode zstd gzip
 
-	# Audio goes straight to the bucket; the app's own JSON requests are capped at 2 MiB.
-	request_body {
+	# Only device harmony analysis accepts raw audio through the app.
+	@deviceAnalysis {
+		method POST
+		path /api/library/device-recordings/*/analysis
+	}
+	request_body @deviceAnalysis {
+		max_size 20MiB
+	}
+	@standardBody {
+		not {
+			method POST
+			path /api/library/device-recordings/*/analysis
+		}
+	}
+	request_body @standardBody {
 		max_size 3MiB
 	}
 
