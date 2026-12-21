@@ -1,0 +1,56 @@
+[Unit]
+Description=Maestro harmony analyser (Chordino, key, beats) with no network
+Documentation=file:///opt/maestro/app/server/analyzer.js
+
+[Service]
+Type=simple
+User=maestro-analyzer
+Group=maestro-analyzer
+WorkingDirectory=/opt/maestro/app
+Environment=NODE_ENV=production
+Environment=MAESTRO_ANALYZER_SOCKET=/run/maestro-analyzer/analyzer.sock
+Environment=MAESTRO_BEATS_PYTHON=/opt/maestro/venv-beats/bin/python
+Environment=VAMP_PATH=/usr/local/lib/vamp
+Environment=NUMBA_CACHE_DIR=/tmp/numba
+Environment=HOME=/tmp
+ExecStart=/usr/bin/node server/analyzer.js
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=maestro-analyzer
+RuntimeDirectoryMode=0750
+UMask=0077
+Nice=10
+
+# Recordings are untrusted input to ffmpeg and Chordino: no network, no secrets, no other data.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/etc/maestro -/var/lib/maestro-backups -/var/lib/postgresql
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+
+# One analysis at a time, and it can't starve PostgreSQL, Maestro or the other services.
+MemoryMax=1G
+MemorySwapMax=0
+CPUQuota=150%
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

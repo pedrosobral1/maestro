@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS maestro_library_files (
   UNIQUE (owner, kind, sha256, source_key)
 );
 
+ALTER TABLE maestro_library_files ADD COLUMN IF NOT EXISTS upload_expires_at timestamptz NOT NULL
+  DEFAULT (now() + interval '1 hour');
+
 CREATE TABLE IF NOT EXISTS maestro_library_charts (
   file_id uuid NOT NULL REFERENCES maestro_library_files(id),
   lane text NOT NULL CHECK (lane IN ('Recording', 'Analysis')),
@@ -21,6 +24,25 @@ CREATE TABLE IF NOT EXISTS maestro_library_charts (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (file_id, lane, revision)
 );
+
+CREATE TABLE IF NOT EXISTS maestro_analysis_jobs (
+  id uuid PRIMARY KEY,
+  file_id uuid REFERENCES maestro_library_files(id) ON DELETE CASCADE,
+  device_owner text,
+  device_id uuid,
+  provider_id text,
+  result jsonb,
+  error text,
+  checked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((file_id IS NOT NULL AND device_owner IS NULL AND device_id IS NULL)
+      OR (file_id IS NULL AND device_owner IS NOT NULL AND device_id IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS maestro_analysis_jobs_file_created ON maestro_analysis_jobs (file_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS maestro_analysis_jobs_created ON maestro_analysis_jobs (created_at);
+CREATE INDEX IF NOT EXISTS maestro_analysis_jobs_device_created
+  ON maestro_analysis_jobs (device_owner, device_id, created_at DESC) WHERE file_id IS NULL;
 
 CREATE TABLE IF NOT EXISTS maestro_library_study (
   owner text NOT NULL,

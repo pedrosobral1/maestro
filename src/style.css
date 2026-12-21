@@ -70,13 +70,7 @@ input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .card-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 12px 19px; }
 .card h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink); font: 400 24px/1.1 Georgia, serif; letter-spacing: -.025em; }
 .card h2 svg { flex: none; color: var(--green); }
-.linked-audio { margin-bottom: 17px; }
-.linked-body { padding: 0 19px 13px; }
-.link-form label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 650; }
-.link-form > div { display: flex; gap: 7px; }
-.link-form input { color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 7px; padding: 7px; min-width: 0; width: min(100%, 560px); font-size: 14px; }
 .link-note, .link-form .error { margin: 8px 0 0; font-size: 12px; }
-.link-note { color: var(--muted); }
 .recording-dialog { width: min(440px, calc(100% - 24px)); padding: 0; color: var(--ink); }
 .recording-dialog::backdrop { background: #192b25a0; }
 .recording-dialog-body { padding: 0 19px 16px; }
@@ -181,15 +175,17 @@ td { border-bottom: 1px solid #eeefe9; }
   min-height: 46px;
   padding: 5px 1px 14px;
   color: var(--ink);
-  font: 650 clamp(13px, 45cqi, 16px)/1.2 system-ui, sans-serif;
+  font: 650 clamp(8px, min(45cqi, calc(135cqi / var(--chars, 3))), 16px)/1.2 system-ui, sans-serif;
   text-align: center;
 }
+.chord-suffix { font-size: 0.72em; }
 .analysis .sheet-beat-mark { bottom: 5px; height: 6px; border-color: #687f73; }
 .recording-analysis-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
 .harmony-editor { margin-top: 17px; }
 .harmony-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 18px 10px; font-size: 13px; }
 .harmony-tools label { font-weight: 650; }
 .harmony-tools span { color: var(--muted); }
+.hosted-harmony-tools { margin: 0 0 10px; }
 .harmony-editor textarea { min-height: 285px; white-space: pre; overflow-wrap: normal; }
 .harmony-notes summary { cursor: pointer; margin: 12px 18px 8px; color: var(--green); font-size: 13px; font-weight: 650; }
 .chord-sheet { margin: 0 18px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: #fffefb; }
@@ -206,8 +202,9 @@ td { border-bottom: 1px solid #eeefe9; }
 .sheet-measures { display: grid; min-width: 0; }
 .sheet-measure { position: relative; display: grid; min-width: 0; }
 .sheet-measure + .sheet-measure { border-left: 1px solid var(--green); }
-.sheet-beat { position: relative; min-width: 0; }
-.sheet-measure input { width: 100%; min-width: 0; border: 0; padding: 4px 1px 14px; background: transparent; color: var(--ink); font: 600 clamp(15px, 1.8vw, 23px)/1.2 Georgia, serif; text-align: center; }
+/* Each beat cell sizes its chord to its own width and the name's length (--chars), so Bbm or Abm7b5 isn't clipped. */
+.sheet-beat { position: relative; min-width: 0; container-type: inline-size; }
+.sheet-measure input { width: 100%; min-width: 0; border: 0; padding: 4px 1px 14px; background: transparent; color: var(--ink); font: 600 clamp(8px, min(max(15px, 1.8vw), calc(114cqi / var(--chars, 3))), 23px)/1.2 Georgia, serif; text-align: center; }
 .sheet-measure input:hover, .sheet-measure.selected-measure { background: var(--soft); }
 .sheet-measure.playing-measure { background: #fae7ad; box-shadow: inset 0 -3px #a57012; }
 .sheet-measure.playing-measure input:hover { background: transparent; }

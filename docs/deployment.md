@@ -1,8 +1,20 @@
 # Deploying the hosted library
 
 The hosted Maestro is the invite-only private library: sign-in, cloud storage for recordings and the
-Study notebook. Chord analysis, guitar isolation and the local Recordings folder stay on the Mac, so
-the server never runs audio tools.
+Study notebook, plus harmony analysis. Guitar isolation (Demucs) and the local Recordings folder stay
+on the Mac.
+
+Harmony analysis runs `deploy/maestro-analyzer.service`: the same `server/analysis.js` as local mode
+(ffmpeg, Chordino, librosa), as its own user with `PrivateNetwork`, only `AF_UNIX`, no access to
+`/etc/maestro`, `MemoryMax=1G` and one job at a time. Maestro reaches it only through
+`/run/maestro-analyzer/analyzer.sock` (the `maestro-analyzer` group), and downloads cloud recordings
+from the bucket itself. Each account can start 20 analyses and the site 60 per 24 hours. Server tools:
+`apt install --no-install-recommends ffmpeg vamp-examples python3-venv`, NNLS Chroma built from source
+into `/usr/local/lib/vamp` (remove the compilers afterwards), and `/opt/maestro/venv-beats` from
+`server/requirements-beats.txt`.
+
+`deploy/maestro-backup.timer` writes a daily, age-encrypted backup of one account's rows and audio
+(`server/backup.js`, `MAESTRO_BACKUP_OWNER`). Only the public age recipient is on the server.
 
 ## How the pieces fit
 
@@ -59,6 +71,7 @@ Sign-in: Browser ──▶ OIDC provider ──▶ /api/account/callback ──�
 | `User=maestro` | Its own unprivileged user, never root. |
 | `MAESTRO_HOST=127.0.0.1` | Only reachable through Caddy. |
 | `MAESTRO_MODE=hosted` | Turns on sign-in and the library, turns off the Mac-only audio routes. |
+| `SupplementaryGroups=maestro-analyzer` | Lets Maestro reach the analyser's socket, and nothing else of it. |
 | `NoNewPrivileges`, empty `CapabilityBoundingSet` | The process can never gain extra rights. |
 | `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices` | Read-only system, no home folders, private temp. |
 | `RestrictAddressFamilies`, `RestrictNamespaces`, kernel `Protect*` | Fewer system calls an attacker could use. |

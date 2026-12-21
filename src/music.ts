@@ -19,13 +19,6 @@ export function measureLength({ bpm, beats }: Rhythm) {
   return beats * 60 / bpm
 }
 
-export function basicChord(label: string) {
-  const chord = /^([A-G][#b]?)([^/]*)/.exec(label)
-  if (!chord) return label
-  const [, root, quality] = chord
-  return root + (/^(?:m(?!aj)|dim|°|ø|-)/.test(quality) ? 'm' : '')
-}
-
 export function chordDraft(events: ChordEvent[], protectedIds: Set<string>) {
   const hidden = new Set<string>()
   for (let index = 0; index + 2 < events.length; index++) {

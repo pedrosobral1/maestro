@@ -1,9 +1,22 @@
 import { memo, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { Plus } from 'lucide-react'
 import { addChordRow, beatsInMeter, chordBeats, chordSection, editBarline, editChordBar, editChordBeat, meterLabel, meterOptions, moveChordRow, readChordSheet } from './tablature'
 import type { EndBar, Meter, StartBar } from './tablature'
 
 type Measure = { line: number; bar: number }
+// Longer chord names (Abm7b5, E7/G#) get a smaller font so they fit the beat cell. In the read-only
+// sheet the suffix after the root and minor m is set smaller, as on printed charts: it counts 0.7 per letter.
+const chordParts = (label = '') => /^([A-G][#b]?(?:m(?!aj))?)(.*)$/.exec(label)?.slice(1) ?? [label, '']
+const chars = (label = '', smallSuffix = false) => {
+  const [root, suffix] = smallSuffix ? chordParts(label) : [label, '']
+  return { '--chars': Math.max(3, root.length + Math.ceil(suffix.length * 0.7)) } as CSSProperties
+}
+const ChordName = ({ label = '' }) => {
+  const [root, suffix] = chordParts(label)
+  return <>{root}{suffix && <small className="chord-suffix">{suffix}</small>}</>
+}
+
 const starts: { mark: StartBar; label: string }[] = [
   { mark: '|', label: 'Single |' },
   { mark: '||', label: 'Double ||' },
@@ -99,11 +112,11 @@ export const ChordSheet = memo(function ChordSheet({ text, update, activeBeat }:
                 style={{ gridTemplateColumns: `repeat(${beats}, minmax(0, 1fr))` }}>
                 {bar === '%' && <span className="sheet-repeat" aria-label="Repeat compás">%</span>}
                 {Array.from({ length: beats }, (_, beat) => <div className="sheet-beat" key={beat}>
-                  {update ? <input type="text" spellCheck={false} autoComplete="off"
+                  {update ? <input type="text" spellCheck={false} autoComplete="off" style={chars(entries[beat])}
                     aria-label={measureName + ' beat ' + (beat + 1)} value={entries[beat] ?? ''}
                     onFocus={() => setSelected({ line: row.line, bar: barIndex })}
                     onChange={event => update(editChordBeat(text, row.line, barIndex, beat, event.target.value))} />
-                    : <span className="sheet-chord-value">{entries[beat] ?? ''}</span>}
+                    : <span className="sheet-chord-value" style={chars(entries[beat], true)}><span><ChordName label={entries[beat]} /></span></span>}
                   {showBeats && <i className="sheet-beat-mark" aria-hidden="true" />}
                 </div>)}
               </div>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { basicChord, chordDraft, keyShape, measureLength, playbackBounds, pretty, shape, timecode } from '../music'
+import { chordDraft, keyShape, measureLength, playbackBounds, pretty, shape, timecode } from '../music'
 
 describe('shape: the chord a guitarist fingers with a capo', () => {
   test('moves the root and the bass note down by the capo fret', () => {
@@ -19,14 +19,6 @@ test('keyShape transposes the estimate and its alternative', () => {
   expect(keyShape('E minor (also consider G major)', 2)).toBe('D minor (also consider F major)')
   expect(keyShape('A♭ major', 1)).toBe('G major')
   expect(keyShape('Unclear from this recording', 2)).toBeNull()
-})
-
-test('basicChord reduces detector labels to major or minor', () => {
-  expect(basicChord('Amaj7')).toBe('A')
-  expect(basicChord('Am7')).toBe('Am')
-  expect(basicChord('Bdim')).toBe('Bm')
-  expect(basicChord('C#/G#')).toBe('C#')
-  expect(basicChord('N')).toBe('N')
 })
 
 test('chordDraft hides a brief detour that returns to the held chord', () => {
