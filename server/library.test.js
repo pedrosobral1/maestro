@@ -457,22 +457,42 @@ test('simultaneous uploads on separate PostgreSQL connections cannot oversubscri
     [{ files: 1, bytes: 6 }])
 })
 
-test('each account has its own request budget', async t => {
-  const database = { query: async () => ({ rows: [] }) }
+test('all hosted analysis routes share the library request budget before accessing PostgreSQL', async t => {
+  let queries = 0
+  const database = { query: async () => { queries++; return { rows: [] } } }
+  const origin = 'https://maestro.example.invalid'
   const app = express()
   app.use('/api/library', createLibrary({
-    database, storage: null, bucket: 'fixture', rateLimit: { limit: 3, windowMs: 60_000 },
+    database, storage: null, bucket: 'fixture', rateLimit: { limit: 1, windowMs: 60_000 },
+    analysis: { origin, provider: {} },
     authenticate: async token => token,
   }))
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => new Promise(resolve => server.close(resolve)))
-  const get = owner => fetch(`http://127.0.0.1:${server.address().port}/api/library/files`, {
-    headers: { Authorization: 'Bearer ' + owner },
+  const base = `http://127.0.0.1:${server.address().port}/api/library`
+  const request = (path, owner, { headers, ...options } = {}) => fetch(base + path, {
+    ...options,
+    headers: { Authorization: 'Bearer ' + owner, Origin: origin, ...headers },
   })
-  for (let index = 0; index < 3; index++) assert.equal((await get('alice')).status, 200)
-  const limited = await get('alice')
-  assert.equal(limited.status, 429)
-  assert.ok(Number(limited.headers.get('retry-after')) > 0)
-  assert.equal((await get('bob')).status, 200, 'another account is not affected')
+  const file = `/files/${randomUUID()}/analysis`
+  const device = `/device-recordings/${randomUUID()}/analysis`
+  assert.equal((await request('/files', 'alice')).status, 200)
+  assert.equal(queries, 1)
+
+  const cases = [
+    [file, { method: 'GET' }],
+    [file, { method: 'POST' }],
+    [device, { method: 'GET' }],
+    [device, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: Buffer.from('audio fixture') }],
+  ]
+  for (const [path, options] of cases) {
+    const response = await request(path, 'alice', options)
+    assert.equal(response.status, 429, `${options.method} ${path}`)
+    assert.ok(Number(response.headers.get('retry-after')) > 0)
+    await response.json()
+  }
+  assert.equal(queries, 1)
+  assert.deepEqual(await (await request(device, 'bob')).json(), { status: 'idle' })
+  assert.equal(queries, 2)
 })
