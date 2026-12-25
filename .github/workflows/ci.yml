@@ -16,6 +16,19 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: maestro_quota_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - "127.0.0.1::5432"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d maestro_quota_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -27,6 +40,8 @@ jobs:
         run: npm run build
       - name: Server and frontend tests
         run: npm test
+        env:
+          MAESTRO_TEST_POSTGRES_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/maestro_quota_test
       - name: Dependency audit
         run: npm audit --audit-level=moderate
 
